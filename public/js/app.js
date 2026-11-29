@@ -97,30 +97,24 @@ let b2bState = {
 };
 let currentKioskPin = '';
 let ws = null;
-let tossClientKey = 'test_gck_docs_Ovk5rk1EwkEbP0W43n07xlzm';
-let tossPayments = null;
+let portoneStoreId = 'store-0ae2a999-136b-440a-8ee0-d4c413902674';
+let portoneChannelKey = 'channel-key-be4f2de2-7730-4dc0-96e4-693532be89d1';
 
-// Initialize Toss Payments SDK
+// Initialize PortOne V2 SDK Config
 async function initTossPayments() {
   try {
     const res = await fetch('/api/config');
     if (res.ok) {
       const data = await res.json();
-      if (data.tossClientKey) {
-        tossClientKey = data.tossClientKey;
-      }
+      if (data.portoneStoreId) portoneStoreId = data.portoneStoreId;
+      if (data.portoneChannelKey) portoneChannelKey = data.portoneChannelKey;
     }
   } catch (e) {
-    console.warn('Config fetch error, using default test key:', e);
+    console.warn('Config fetch error, using default PortOne config:', e);
   }
 
-  if (window.TossPayments) {
-    try {
-      tossPayments = TossPayments(tossClientKey);
-      console.log('✅ [ezForme] PG SDK v2 Ready (Client Key:', tossClientKey, ')');
-    } catch (e) {
-      console.error('PG SDK init error:', e);
-    }
+  if (window.PortOne) {
+    console.log('✅ [ezForme] PortOne V2 NHN KCP SDK Ready (Store:', portoneStoreId, ')');
   }
 }
 
@@ -621,14 +615,54 @@ async function submitPrintJob() {
     if (job.status === 'PAID') {
       showMobilePinResult(job);
     } else {
-      // Real PG Payment Widget Modal (v2 SDK)
-      btnSubmit.innerHTML = '<span>💳 PG 결제창 여는 중...</span>';
+      // Real PortOne V2 NHN KCP Credit Card Checkout Window
+      btnSubmit.innerHTML = '<span>💳 NHN KCP 결제창 여는 중...</span>';
 
-      if (tossPayments && typeof tossPayments.widgets === 'function') {
-        await openB2CPaymentWidgetModal(job);
+      if (window.PortOne) {
+        const paymentId = `ezf-${job.id.replace(/[^a-zA-Z0-9_-]/g, '')}-${Date.now()}`;
+        const currentOrigin = window.location.origin;
+
+        const response = await window.PortOne.requestPayment({
+          storeId: portoneStoreId,
+          channelKey: portoneChannelKey,
+          paymentId,
+          orderName: `${job.originalName || '인쇄문서'} (${job.totalPages}매 출력)`,
+          totalAmount: Number(job.totalPrice),
+          currency: 'CURRENCY_KRW',
+          payMethod: 'CARD',
+          customer: {
+            fullName: 'ezForme 비회원 이용자',
+            email: 'guest@ezforme.kr',
+            phoneNumber: '01012345678'
+          },
+          redirectUrl: `${currentOrigin}/mobile?jobId=${job.id}&paid=1`
+        });
+
+        if (response && response.code != null) {
+          alert(response.message || '결제가 취소되었거나 완료되지 않았습니다.');
+          btnSubmit.disabled = false;
+          recalculatePrice();
+          return;
+        }
+
+        const completeRes = await fetch('/api/payments/portone/complete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            paymentId: response?.paymentId || paymentId,
+            txId: response?.txId,
+            jobId: job.id
+          })
+        });
+        const completeData = await completeRes.json();
+        if (!completeRes.ok || !completeData.success) {
+          alert(completeData.error || '결제 승인 확인에 실패했습니다.');
+          return;
+        }
+        showMobilePinResult(completeData.job || job);
       } else {
         // Fallback simulation if PG SDK not loaded
-        console.warn('PG SDK not available, falling back to mock approval');
+        console.warn('PortOne SDK not available, falling back to mock approval');
         btnSubmit.innerHTML = '<span>💳 결제 승인 중...</span>';
         const payRes = await fetch(`/api/jobs/${job.id}/pay`, {
           method: 'POST',
@@ -1043,13 +1077,13 @@ async function checkUrlParamsAndInit() {
         const job = await res.json();
         if (job && (job.status === 'PAID' || job.status === 'COMPLETED')) {
           console.log('🎉 [ezForme] Restoring paid session for Job:', job.id);
-          
+
           // Hide upload dropzone, options, and price bar so user sees the direct print button
           const dropzone = document.getElementById('dropzone');
           const submitBtn = document.getElementById('btnSubmitPrint');
           const optionsGrids = document.querySelectorAll('.options-grid');
           const priceBar = document.querySelector('.price-bar');
-          
+
           if (dropzone) dropzone.style.display = 'none';
           if (submitBtn) submitBtn.style.display = 'none';
           optionsGrids.forEach(el => el.style.display = 'none');

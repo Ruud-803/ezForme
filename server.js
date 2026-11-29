@@ -24,6 +24,9 @@ if (fs.existsSync(envPath)) {
   });
 }
 
+const PORTONE_STORE_ID = process.env.PORTONE_STORE_ID || 'store-0ae2a999-136b-440a-8ee0-d4c413902674';
+const PORTONE_CHANNEL_KEY = process.env.PORTONE_CHANNEL_KEY || 'channel-key-be4f2de2-7730-4dc0-96e4-693532be89d1';
+const PORTONE_API_SECRET = process.env.PORTONE_API_SECRET || '';
 const TOSS_CLIENT_KEY = process.env.TOSS_CLIENT_KEY || 'test_gck_docs_Ovk5rk1EwkEbP0W43n07xlzm';
 const TOSS_SECRET_KEY = process.env.TOSS_SECRET_KEY || 'test_gsk_docs_OaPz8L5KdmQXkzRz3y47BMw6';
 
@@ -354,11 +357,53 @@ app.post('/api/jobs/:id/pay', (req, res) => {
   });
 });
 
-// Config API: Public Toss Payments Client Key
+// Config API: Public PG Keys (PortOne V2 NHN KCP)
 app.get('/api/config', (req, res) => {
   res.json({
+    portoneStoreId: PORTONE_STORE_ID,
+    portoneChannelKey: PORTONE_CHANNEL_KEY,
     tossClientKey: TOSS_CLIENT_KEY
   });
+});
+
+// PortOne V2 Payment Completion Verification API
+app.post('/api/payments/portone/complete', async (req, res) => {
+  const { paymentId, txId, jobId } = req.body || {};
+  if (!paymentId || !jobId) {
+    return res.status(400).json({ error: '필수 결제 파라미터(paymentId, jobId)가 누락되었습니다.' });
+  }
+  const job = jobs.get(jobId);
+  if (!job) {
+    return res.status(404).json({ error: '해당 인쇄 작업을 찾을 수 없습니다.' });
+  }
+
+  try {
+    if (PORTONE_API_SECRET) {
+      const verifyRes = await fetch(`https://api.portone.io/payments/${encodeURIComponent(paymentId)}`, {
+        headers: { 'Authorization': `PortOne ${PORTONE_API_SECRET}` }
+      });
+      const verifyData = await verifyRes.json();
+      if (!verifyRes.ok || verifyData.status !== 'PAID') {
+        return res.status(400).json({ error: verifyData.message || '포트원 결제 검증에 실패했습니다.' });
+      }
+      if (Number(verifyData.amount?.total) !== Number(job.totalPrice)) {
+        return res.status(400).json({ error: '결제 금액 위변조가 감지되었습니다.' });
+      }
+    }
+
+    job.status = 'PAID';
+    job.paymentMethod = 'NHN KCP (포트원)';
+    job.paymentKey = paymentId;
+    job.orderId = txId || paymentId;
+    job.paidAt = new Date().toISOString();
+    jobs.set(job.id, job);
+    broadcast('JOB_PAID', job);
+
+    res.json({ success: true, job });
+  } catch (err) {
+    console.error('[PORTONE VERIFY ERROR]', err);
+    res.status(500).json({ error: '결제 검증 중 오류가 발생했습니다.' });
+  }
 });
 
 // API 2-B: Real Toss Payments Confirm API (Backend Verification)

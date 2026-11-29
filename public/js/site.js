@@ -64,41 +64,28 @@ if (signupForm) {
   });
 }
 
-// Guest Checkout (Non-member PG payment path for B2B plans using v2 Payment Widget)
+// Guest Checkout (Non-member PG payment path for B2B plans via PortOne V2 NHN KCP)
 const guestCheckoutDialog = document.getElementById('guestCheckoutDialog');
 const guestCheckoutForm = document.getElementById('guestCheckoutForm');
 let selectedPlan = { id: 'standard', name: 'ezForme B2B 스탠다드 월 구독', amount: 39000 };
-let b2bWidgets = null;
+let portoneConfig = {
+  storeId: 'store-0ae2a999-136b-440a-8ee0-d4c413902674',
+  channelKey: 'channel-key-be4f2de2-7730-4dc0-96e4-693532be89d1'
+};
 
-async function mountB2BPaymentWidget(amount) {
-  const statusEl = document.getElementById('guestCheckoutStatus');
-  const methodsEl = document.getElementById('b2bPaymentMethods');
-  const agreementEl = document.getElementById('b2bAgreement');
-  if (!methodsEl || !agreementEl) return;
-
-  methodsEl.innerHTML = '';
-  agreementEl.innerHTML = '';
-  if (statusEl) statusEl.textContent = '결제 수단 및 약관을 불러오는 중...';
-
+async function loadPortOneConfig() {
   try {
     const cfgRes = await fetch('/api/config');
-    const cfg = await cfgRes.json();
-    const clientKey = cfg.tossClientKey || 'test_gck_docs_Ovk5rk1EwkEbP0W43n07xlzm';
-    if (typeof TossPayments === 'undefined') {
-      throw new Error('결제 모듈(PG SDK)을 불러오지 못했습니다.');
+    if (cfgRes.ok) {
+      const cfg = await cfgRes.json();
+      if (cfg.portoneStoreId) portoneConfig.storeId = cfg.portoneStoreId;
+      if (cfg.portoneChannelKey) portoneConfig.channelKey = cfg.portoneChannelKey;
     }
-    const tossPayments = TossPayments(clientKey);
-    b2bWidgets = tossPayments.widgets({ customerKey: TossPayments.ANONYMOUS });
-    await b2bWidgets.setAmount({ currency: 'KRW', value: amount });
-    await Promise.all([
-      b2bWidgets.renderPaymentMethods({ selector: '#b2bPaymentMethods', variantKey: 'DEFAULT' }),
-      b2bWidgets.renderAgreement({ selector: '#b2bAgreement', variantKey: 'AGREEMENT' })
-    ]);
-    if (statusEl) statusEl.textContent = '';
-  } catch (err) {
-    if (statusEl) statusEl.textContent = err?.message || '결제 수단 초기화 중 오류가 발생했습니다.';
+  } catch (e) {
+    console.warn('PortOne config fetch fallback:', e);
   }
 }
+loadPortOneConfig();
 
 function openGuestModal() {
   if (!guestCheckoutDialog) return;
@@ -129,10 +116,11 @@ document.querySelectorAll('[data-guest-checkout]').forEach(btn => {
     };
     const nameEl = document.getElementById('checkoutPlanName');
     const priceEl = document.getElementById('checkoutPlanPrice');
+    const statusEl = document.getElementById('guestCheckoutStatus');
     if (nameEl) nameEl.textContent = selectedPlan.name;
     if (priceEl) priceEl.textContent = `${selectedPlan.amount.toLocaleString('ko-KR')}원`;
+    if (statusEl) statusEl.textContent = '';
     openGuestModal();
-    mountB2BPaymentWidget(selectedPlan.amount);
   });
 });
 
@@ -142,38 +130,52 @@ guestCheckoutForm?.addEventListener('submit', async event => {
   const submitBtn = document.getElementById('btnGuestPaySubmit');
   const customerName = document.getElementById('checkoutCustomerName')?.value.trim() || '비회원 고객';
   const customerPhone = (document.getElementById('checkoutCustomerPhone')?.value || '').replace(/[^0-9]/g, '');
-  const customerEmail = document.getElementById('checkoutCustomerEmail')?.value.trim() || '';
+  const customerEmail = document.getElementById('checkoutCustomerEmail')?.value.trim() || 'guest@ezforme.kr';
 
-  if (!b2bWidgets) {
-    if (statusEl) statusEl.textContent = '결제 수단을 불러오는 중입니다. 잠시 후 다시 시도해 주세요.';
+  if (typeof window.PortOne === 'undefined') {
+    if (statusEl) statusEl.textContent = '결제 모듈(PortOne SDK)을 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.';
     return;
   }
 
   if (submitBtn) submitBtn.disabled = true;
-  if (statusEl) statusEl.textContent = '결제창을 호출하는 중입니다...';
+  if (statusEl) statusEl.textContent = 'NHN KCP 결제창을 호출하는 중입니다...';
 
   // Hide checkout modal so the PG credit card window is completely unobstructed
   closeGuestModal();
 
   try {
-    const orderId = `EZF_B2B_${selectedPlan.id.toUpperCase()}_${Date.now().toString(36)}`;
+    await loadPortOneConfig();
+    const paymentId = `ezf-b2b-${selectedPlan.id}-${Date.now()}`;
     const origin = window.location.origin;
 
-    await b2bWidgets.requestPayment({
-      orderId,
+    const response = await window.PortOne.requestPayment({
+      storeId: portoneConfig.storeId,
+      channelKey: portoneConfig.channelKey,
+      paymentId,
       orderName: selectedPlan.name,
-      customerName,
-      customerEmail: customerEmail || undefined,
-      customerMobilePhone: customerPhone.length >= 10 ? customerPhone : undefined,
-      successUrl: `${origin}/mobile?mode=guest&b2bPaid=1`,
-      failUrl: `${origin}/payment/fail`
+      totalAmount: selectedPlan.amount,
+      currency: 'CURRENCY_KRW',
+      payMethod: 'CARD',
+      customer: {
+        fullName: customerName,
+        email: customerEmail,
+        phoneNumber: customerPhone.length >= 10 ? customerPhone : '01012345678'
+      },
+      redirectUrl: `${origin}/mobile?mode=guest&b2bPaid=1`
     });
+
+    if (response && response.code != null) {
+      openGuestModal();
+      if (statusEl) {
+        statusEl.textContent = response.message || '결제가 취소되었거나 완료되지 않았습니다.';
+      }
+    } else {
+      window.location.assign(`${origin}/mobile?mode=guest&b2bPaid=1`);
+    }
   } catch (err) {
     openGuestModal();
     if (statusEl) {
-      statusEl.textContent = err?.code === 'USER_CANCEL'
-        ? '결제가 취소되었습니다. 언제든 다시 결제하실 수 있습니다.'
-        : (err?.message || '결제창 호출 중 오류가 발생했습니다.');
+      statusEl.textContent = err?.message || '결제창 호출 중 오류가 발생했습니다.';
     }
   } finally {
     if (submitBtn) submitBtn.disabled = false;
