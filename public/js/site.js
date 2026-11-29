@@ -154,7 +154,7 @@ guestCheckoutForm?.addEventListener('submit', async event => {
       paymentId,
       orderName: selectedPlan.name,
       totalAmount: selectedPlan.amount,
-      currency: 'CURRENCY_KRW',
+      currency: 'KRW',
       payMethod: 'CARD',
       customer: {
         fullName: customerName,
@@ -166,8 +166,10 @@ guestCheckoutForm?.addEventListener('submit', async event => {
 
     if (response && response.code != null) {
       openGuestModal();
-      if (statusEl) {
-        statusEl.textContent = response.message || '결제가 취소되었거나 완료되지 않았습니다.';
+      const errMsg = response.message || '결제가 취소되었거나 완료되지 않았습니다.';
+      if (statusEl) statusEl.textContent = errMsg;
+      if (response.code !== 'FAILURE_TYPE_PG' && !String(errMsg).includes('취소')) {
+        alert(`결제 오류 (${response.code}): ${errMsg}`);
       }
     } else {
       window.location.assign(`${origin}/mobile?mode=guest&b2bPaid=1`);

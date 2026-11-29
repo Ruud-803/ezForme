@@ -628,7 +628,7 @@ async function submitPrintJob() {
           paymentId,
           orderName: `${job.originalName || '인쇄문서'} (${job.totalPages}매 출력)`,
           totalAmount: Number(job.totalPrice),
-          currency: 'CURRENCY_KRW',
+          currency: 'KRW',
           payMethod: 'CARD',
           customer: {
             fullName: 'ezForme 비회원 이용자',
