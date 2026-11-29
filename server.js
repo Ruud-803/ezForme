@@ -24,6 +24,7 @@ if (fs.existsSync(envPath)) {
   });
 }
 
+const PORTONE_IMP_CODE = process.env.PORTONE_IMP_CODE || 'imp72341081';
 const PORTONE_STORE_ID = process.env.PORTONE_STORE_ID || 'store-0ae2a999-136b-440a-8ee0-d4c413902674';
 const PORTONE_CHANNEL_KEY = process.env.PORTONE_CHANNEL_KEY || 'channel-key-be4f2de2-7730-4dc0-96e4-693532be89d1';
 const PORTONE_API_SECRET = process.env.PORTONE_API_SECRET || '';
@@ -357,9 +358,10 @@ app.post('/api/jobs/:id/pay', (req, res) => {
   });
 });
 
-// Config API: Public PG Keys (PortOne V2 NHN KCP)
+// Config API: Public PG Keys (PortOne V1/V2 NHN KCP)
 app.get('/api/config', (req, res) => {
   res.json({
+    portoneImpCode: PORTONE_IMP_CODE,
     portoneStoreId: PORTONE_STORE_ID,
     portoneChannelKey: PORTONE_CHANNEL_KEY,
     tossClientKey: TOSS_CLIENT_KEY
