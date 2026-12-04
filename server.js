@@ -26,7 +26,7 @@ if (fs.existsSync(envPath)) {
 
 const PORTONE_IMP_CODE = process.env.PORTONE_IMP_CODE || 'imp72341081';
 const PORTONE_STORE_ID = process.env.PORTONE_STORE_ID || 'store-0ae2a999-136b-440a-8ee0-d4c413902674';
-const PORTONE_CHANNEL_KEY = process.env.PORTONE_CHANNEL_KEY || 'channel-key-be4f2de2-7730-4dc0-96e4-693532be89d1';
+const PORTONE_CHANNEL_KEY = process.env.PORTONE_CHANNEL_KEY || 'channel-key-e671af5a-bbf8-46d8-94e2-3a3918260aee';
 const PORTONE_API_SECRET = process.env.PORTONE_API_SECRET || '';
 const TOSS_CLIENT_KEY = process.env.TOSS_CLIENT_KEY || 'test_gck_docs_Ovk5rk1EwkEbP0W43n07xlzm';
 const TOSS_SECRET_KEY = process.env.TOSS_SECRET_KEY || 'test_gsk_docs_OaPz8L5KdmQXkzRz3y47BMw6';

@@ -70,7 +70,7 @@ const guestCheckoutForm = document.getElementById('guestCheckoutForm');
 let selectedPlan = { id: 'standard', name: 'ezForme B2B 스탠다드 월 구독', amount: 39000 };
 let portoneConfig = {
   impCode: 'imp72341081',
-  channelKey: 'channel-key-be4f2de2-7730-4dc0-96e4-693532be89d1'
+  channelKey: 'channel-key-e671af5a-bbf8-46d8-94e2-3a3918260aee'
 };
 
 async function loadPortOneConfig() {

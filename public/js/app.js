@@ -98,7 +98,7 @@ let b2bState = {
 let currentKioskPin = '';
 let ws = null;
 let portoneImpCode = 'imp72341081';
-let portoneChannelKey = 'channel-key-be4f2de2-7730-4dc0-96e4-693532be89d1';
+let portoneChannelKey = 'channel-key-e671af5a-bbf8-46d8-94e2-3a3918260aee';
 
 // Initialize PortOne V1 SDK Config
 async function initTossPayments() {
